@@ -22,8 +22,8 @@ tool-description expansion affect retrieval accuracy, token efficiency and laten
 | Q5 | End-to-end task success | Success only if all hold: (1) every required tool is retrieved; (2) the agent selects the correct tools; (3) generated arguments pass schema validation; (4) simulated execution returns the expected results; (5) the final answer meets the task's predefined criteria | D2 | End-to-end evaluation | **Decided** |
 | Q6 | Distractor tools | Plausible-looking synthetic tools, flagged as synthetic, written by the generator model; check the system can tell them apart. Details to follow | D2 | Evaluation harness | **Proposed** |
 | Q7 | Transports and MCP spec revision | stdio (simpler for local servers) and streamable HTTP (broader capabilities). stdio works with MCP SDK 2.3.0, protocol `2025-11-25`; HTTP untested; pin the revision in an ADR | D1 | Gateway | **Decided** |
-| Q8 | `search_tools` result format | Full schemas: name, description and complete input schema. The agent calls `search_tools` once per step | D1 | Gateway | **Decided** |
-| Q9 | Expose tools through `tools/list_changed` | No: unnecessary and complicated | D1 | Gateway | **Decided** |
+| Q8 | `search_tools` result format | Full schemas: name, description and complete input schema. The agent calls `search_tools` once per step. Built: [ADR 0006](adr/0006-gateway.md) | D1 | Gateway | **Decided** |
+| Q9 | Expose tools through `tools/list_changed` | No: unnecessary and complicated. Built that way: [ADR 0006](adr/0006-gateway.md) | D1 | Gateway | **Decided** |
 | Q10 | Dataset size and split | About 200 queries: about 120 development, about 80 test | D2 | Dataset | **Decided** |
 | Q11 | Redistributing tool descriptions | Record every server's license; publish descriptions only where permitted | D2 | Release | **Decided** |
 | Q12 | Novel method | Description expansion, developed alongside a baseline, then evolved | Both | After baselines | **Decided** |
