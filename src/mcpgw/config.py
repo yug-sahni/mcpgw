@@ -84,10 +84,6 @@ class ModelRef(_Strict):
     revision: str
 
 
-class RerankerConfig(ModelRef):
-    candidates: int = Field(default=30, ge=1)
-
-
 class RRFConfig(_Strict):
     constant: int = Field(default=60, ge=1)
     weights: list[float] = Field(default_factory=lambda: [1.0, 1.0])
@@ -108,14 +104,14 @@ class SearchConfig(_Strict):
 
 
 class RetrievalConfig(_Strict):
-    retriever: Literal["random", "bm25", "dense", "hybrid", "hybrid_rerank"] = "hybrid"
+    # Add "+exp" in commands (not here) for description expansion; see with_expansion.
+    retriever: Literal["random", "bm25", "dense", "hybrid"] = "hybrid"
     text_repr: Literal["name", "name_desc", "name_desc_params"] = "name_desc"
     with_expansion: bool = False
     # BGE-M3 (ADR 0004), pinned to one Hugging Face commit so every run uses the same weights.
     embedding: ModelRef | None = Field(
         default_factory=lambda: ModelRef(model="BAAI/bge-m3", revision=BGE_M3_REVISION)
     )
-    reranker: RerankerConfig | None = None
     rrf: RRFConfig = Field(default_factory=RRFConfig)
     depth: int = Field(default=100, ge=1)
     search: SearchConfig = Field(default_factory=SearchConfig)

@@ -14,6 +14,7 @@ Task success is *measured*, not assumed.
 | Retrievers | random, BM25, dense, hybrid (RRF) | `docs/adr/0005-retrieval-baselines.md` |
 | Gateway | Two tools: `search_tools` (full schemas, once per step) and `call_tool` | `docs/adr/0006-gateway.md` |
 | Demo servers | 11 live servers: 6 reference, 5 maintained replacements | `docs/adr/0008-demo-servers.md` |
+| Transports and scope | stdio and HTTP, protocol 2025-11-25; no reranker, no live refresh | `docs/adr/0009-scope-and-protocol.md` |
 | Evaluation | LiveMCPBench corpus, generated queries and distractors, retrieval and end-to-end runs | `docs/adr/0007-dataset-and-evaluation.md` |
 | Platforms | macOS and Linux | `docs/adr/0002-platforms.md` |
 
@@ -60,7 +61,11 @@ uv run mcpgw search "grab this webpage" -s 2026-12-20 -r hybrid -k 8
 uv run mcpgw ingest --label 2026-12-20        # snapshot the upstreams in mcpgw.yaml
 uv run mcpgw serve -s 2026-12-20 -r hybrid     # MCP server over stdio
 ```
-An agent connects to `mcpgw serve` like any stdio MCP server and sees two tools:
+Over HTTP instead of stdio (localhost by default; set `MCPGW_AUTH_TOKEN` to require a token):
+```bash
+uv run mcpgw serve -s 2026-12-20 -r hybrid --transport http --port 8765   # http://127.0.0.1:8765/mcp
+```
+An agent connects to `mcpgw serve` like any MCP server and sees two tools:
 `search_tools` (query, optional `k` and `servers`) returns the best-matching tools with their full
 input schemas, and `call_tool` (`name`, `arguments`) forwards the call to the right upstream.
 Errors come back as `{"error": {"code": ..., "message": ...}}`; see `docs/adr/0006-gateway.md`.
@@ -72,7 +77,8 @@ scripts/run_experiments.sh    # every step in order; safe to rerun, resumes afte
 Or one step at a time:
 ```bash
 uv run mcpgw dataset livemcpbench                                 # corpus and 90 gold queries
-uv run mcpgw eval retrieval --retrievers random,bm25,hybrid      # reports/retrieval.md and .csv
+uv sync --extra report                                            # charts in the reports
+uv run mcpgw eval retrieval --retrievers random,bm25,hybrid      # reports/retrieval.md, .csv, charts
 uv run mcpgw dataset expand && uv run mcpgw dataset generate      # generator model (Groq)
 uv run mcpgw eval agent --setups all-tools,gateway-hybrid --split test   # agent (Gemini)
 ```

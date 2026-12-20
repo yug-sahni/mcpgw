@@ -35,7 +35,8 @@ upstreams:
     command: uvx
     args: ["mcp-server-fetch"]
   # Maintained replacements for the archived reference servers (Q2, ADR 0008), pinned to the
-  # versions checked on 2026-12-20. Docker Desktop must be running for github and docker.
+  # versions checked on 2026-12-20. Docker Desktop must be running for github and docker;
+  # DBHub needs Node.js 22.5 or newer.
   - alias: sqlite
     transport: stdio
     command: npx
@@ -43,9 +44,9 @@ upstreams:
            "--dsn", "sqlite:///./data/demo.sqlite"]
   - alias: postgres
     transport: stdio
-    command: uvx
-    args: ["postgres-mcp@0.3.0", "--access-mode=restricted"]
-    env: { DATABASE_URI: POSTGRES_URL } # server variable: host variable
+    command: npx
+    args: ["-y", "@bytebase/dbhub@2.3.0", "--transport", "stdio"]
+    env: { DSN: POSTGRES_URL } # server variable: host variable; use a read-only database user
   - alias: github
     transport: stdio
     command: docker
@@ -70,12 +71,11 @@ upstreams:
 ingest: { concurrency: 4, max_pages: 100, timeout_s: 30, max_tools_per_server: 5000 }
 
 retrieval:
-  retriever: hybrid # random | bm25 | dense | hybrid | hybrid_rerank (reranker not built yet)
+  retriever: hybrid # random | bm25 | dense | hybrid
   text_repr: name_desc # name | name_desc | name_desc_params
   with_expansion: false
   # BGE-M3 pinned to one Hugging Face commit (docs/adr/0004-embedding-model.md).
   embedding: { model: BAAI/bge-m3, revision: 5617a9f61b028005a4858fdac845db406aefb181 }
-  # reranker: { model: PINNED_RERANKER, revision: PINNED_REVISION, candidates: 30 }
   rrf: { constant: 60, weights: [1.0, 1.0] }
   depth: 100
   # k per search_tools call; the agent searches once per step (see docs/experiments/).

@@ -224,23 +224,48 @@ def index_build(snapshot: SnapshotOpt, config: ConfigOpt = None) -> None:
 def serve(
     snapshot: SnapshotOpt,
     retriever: RetrieverOpt = None,
+    transport: Annotated[
+        str | None, typer.Option("--transport", "-t", help="stdio or http (default: config).")
+    ] = None,
+    port: Annotated[int | None, typer.Option(help="HTTP port (default: config).")] = None,
     config: ConfigOpt = None,
 ) -> None:
-    """Run the gateway as an MCP server over stdio, exposing search_tools and call_tool."""
+    """Run the gateway as an MCP server exposing search_tools and call_tool.
+
+    Over HTTP it listens on gateway.host:gateway.port at gateway.mcp_path; set MCPGW_AUTH_TOKEN
+    to require a bearer token (required for any address other than localhost)."""
     from mcpgw.gateway import Gateway, build_server
+    from mcpgw.gateway.http import TOKEN_ENV, build_http_app, serve_http
     from mcpgw.retrieval import build_retriever
 
     try:
         cfg, records = _load_for_retrieval(config, snapshot)
-        if cfg.gateway.transport != "stdio":
-            raise ValueError("only gateway.transport: stdio is implemented so far")
+        mode = transport or cfg.gateway.transport
+        if mode not in ("stdio", "http"):
+            raise ValueError("--transport must be stdio or http")
         ret = build_retriever(cfg, records, kind=retriever)
         server = build_server(Gateway(cfg, records, ret))
+        token = os.environ.get(TOKEN_ENV) or None
+        g = cfg.gateway
+        if mode == "http":
+            build_http_app(server, host=g.host, path=g.mcp_path, token=token)  # checks auth
     except GatewayError as e:
         raise _fail(e) from e
     except (ValueError, ImportError) as e:
         typer.secho(f"error: {e}", err=True, fg=typer.colors.RED)
         raise typer.Exit(ExitCode.USAGE) from e
+    if mode == "http":
+        url = f"http://{g.host}:{port or g.port}{g.mcp_path}"
+        auth = "bearer token required" if token else "no authentication (localhost only)"
+        typer.secho(
+            f"mcpgw: serving {len(records)} tools with {ret.name} at {url}; {auth}", err=True
+        )
+        anyio.run(
+            lambda: serve_http(
+                server, host=g.host, port=port or g.port, path=g.mcp_path, token=token
+            )
+        )
+        return
     # stdout carries the MCP protocol, so status goes to stderr.
     typer.secho(f"mcpgw: serving {len(records)} tools with {ret.name}", err=True, dim=True)
     server.run("stdio")
@@ -413,9 +438,22 @@ def eval_retrieval(
         raise typer.Exit(ExitCode.USAGE) from e
     out.mkdir(parents=True, exist_ok=True)
     run.write_csv(out / f"{name}.csv")
+    run.write_per_query_csv(out / f"{name}-per-query.csv")
     notes = [f"Split: {split}. Tool files: {', '.join(p.name for p in tools)}."]
-    (out / f"{name}.md").write_text(markdown_report(run.rows, name, notes), encoding="utf-8")
-    typer.echo(f"wrote {out / name}.csv and {out / name}.md ({len(run.rows)} rows)")
+    report = markdown_report(run.rows, name, notes, per_query=run.per_query)
+    try:
+        from mcpgw.evaluation.charts import write_charts
+
+        charts = write_charts(run.rows, out, name)
+        report += "".join(f"\n![{c.stem}]({c.name})\n" for c in charts)
+    except ImportError:
+        charts = []
+        typer.secho("charts skipped: run `uv sync --extra report` for matplotlib", err=True)
+    (out / f"{name}.md").write_text(report, encoding="utf-8")
+    typer.echo(
+        f"wrote {out / name}.md, .csv and -per-query.csv ({len(run.rows)} rows)"
+        + (f" and {len(charts)} charts" if charts else "")
+    )
 
 
 @eval_app.command("agent")

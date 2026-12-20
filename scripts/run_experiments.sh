@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 set -a; [ -f .env ] && . ./.env; set +a
 run() { echo; echo "==> $*"; "$@"; }
 
+# 0. Dependencies: BGE-M3 (dense) and matplotlib (charts).
+run uv sync --extra dense --extra report
+
 # 1. Corpus and gold queries from LiveMCPBench (pinned commit). Seconds.
 run uv run mcpgw dataset livemcpbench
 
@@ -14,7 +17,6 @@ run uv run mcpgw dataset livemcpbench
 run uv run mcpgw eval retrieval --retrievers random,bm25 --name lexical
 
 # 3. Dense and hybrid with BGE-M3. First run embeds 525 tools (a few minutes), then cached.
-run uv sync --extra dense
 run uv run mcpgw eval retrieval --retrievers dense,hybrid --name dense-hybrid
 
 # 4. Generator (Groq): description expansions, extra queries and distractors. About 85 requests;

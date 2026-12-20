@@ -34,7 +34,7 @@ def test_build_each_kind(tmp_path: Path, records: list[ToolRecord]) -> None:
 def test_build_rejects_unbuilt_kind(tmp_path: Path, records: list[ToolRecord]) -> None:
     cfg = parse_config({"config_version": 1}, base_dir=tmp_path, env={})
     with pytest.raises(ValueError, match="not built yet"):
-        build_retriever(cfg, records, kind="hybrid_rerank")
+        build_retriever(cfg, records, kind="colbert")
 
 
 def _config(tmp_path: Path) -> Path:
