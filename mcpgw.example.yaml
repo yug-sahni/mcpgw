@@ -7,17 +7,58 @@ db_path: ./data/mcpgw.sqlite
 index_dir: ./indexes
 
 upstreams:
-  # Package names are illustrative; use the servers chosen under open decision Q2.
+  # Live servers for the demo and end-to-end runs (open decision Q2, proposed list).
+  # Retrieval at scale uses a larger offline corpus plus synthetic distractors instead.
   - alias: fs
     transport: stdio
     command: npx
     args: ["-y", "@modelcontextprotocol/server-filesystem", "./data"]
     timeout_s: 30
+  - alias: git
+    transport: stdio
+    command: uvx
+    args: ["mcp-server-git", "--repository", "."]
+  - alias: memory
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-memory"]
+  - alias: time
+    transport: stdio
+    command: uvx
+    args: ["mcp-server-time"]
+  - alias: thinking
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+  - alias: fetch
+    transport: stdio
+    command: uvx
+    args: ["mcp-server-fetch"]
+  # The next four are archived reference servers with no maintenance or security fixes.
+  # Q2 still has to choose a maintained replacement or pin these releases.
+  - alias: sqlite
+    transport: stdio
+    command: uvx
+    args: ["mcp-server-sqlite", "--db-path", "./data/demo.sqlite"]
+  - alias: postgres
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-postgres", "postgresql://localhost/mcpgw_demo"]
   - alias: github
     transport: stdio
     command: npx
     args: ["-y", "@modelcontextprotocol/server-github"]
     env: { GITHUB_PERSONAL_ACCESS_TOKEN: GITHUB_TOKEN } # server variable: host variable
+  - alias: gitlab
+    transport: stdio
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-gitlab"]
+    env: { GITLAB_PERSONAL_ACCESS_TOKEN: GITLAB_TOKEN }
+  # Docker: which server is still open under Q2.
+  # - alias: docker
+  #   transport: stdio
+  #   command: ...
+  # Remote servers use streamable HTTP:
   # - alias: remote-docs
   #   transport: streamable_http
   #   url: https://mcp.example.com/mcp
@@ -26,7 +67,7 @@ upstreams:
 ingest: { concurrency: 4, max_pages: 100, timeout_s: 30, max_tools_per_server: 5000 }
 
 retrieval:
-  retriever: hybrid_rerank # random | bm25 | dense | hybrid | hybrid_rerank
+  retriever: hybrid # random | bm25 | dense | hybrid | hybrid_rerank (reranker not built yet)
   text_repr: name_desc # name | name_desc | name_desc_params
   with_expansion: false
   # BGE-M3 (docs/adr/0004-embedding-model.md). Pin a commit hash before any reported run.
