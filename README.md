@@ -13,6 +13,7 @@ Task success is *measured*, not assumed.
 | LLMs (free only) | Gemini 3.5 Flash-Lite agent, GLM 5.3 second agent, Qwen 3.8 27B data generator | `docs/adr/0003-llm-roles.md` |
 | Retrievers | random, BM25, dense, hybrid (RRF) | `docs/adr/0005-retrieval-baselines.md` |
 | Gateway | Two tools: `search_tools` (full schemas, once per step) and `call_tool` | `docs/adr/0006-gateway.md` |
+| Demo servers | 11 live servers: 6 reference, 5 maintained replacements | `docs/adr/0008-demo-servers.md` |
 | Evaluation | LiveMCPBench corpus, generated queries and distractors, retrieval and end-to-end runs | `docs/adr/0007-dataset-and-evaluation.md` |
 | Platforms | macOS and Linux | `docs/adr/0002-platforms.md` |
 
