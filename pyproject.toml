@@ -11,7 +11,12 @@ dependencies = [
     "pyyaml>=6.0",
     "jsonschema>=4.21",
     "mcp>=1.10",
+    "numpy>=1.26",
 ]
+
+[project.optional-dependencies]
+# Dense retrieval (BGE-M3 and the baseline models). Large download; not needed for BM25.
+dense = ["sentence-transformers>=3.0"]
 
 [project.scripts]
 mcpgw = "mcpgw.cli:app"
@@ -49,6 +54,10 @@ python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["sentence_transformers", "sentence_transformers.*", "torch", "torch.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

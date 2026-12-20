@@ -13,11 +13,10 @@ Dense retrieval uses BGE-M3 (`BAAI/bge-m3`). It is the default in `mcpgw.config`
   full tool schemas fit.
 
 ## Rules
-- Pin `retrieval.embedding.revision` to a commit hash before any reported run. `main` is only a
-  development default.
+- `retrieval.embedding.revision` is pinned to Hugging Face commit `5617a9f61b028005a4858fdac845db406aefb181`
+  (checked 2026-12-20). Change it only with a new ADR entry, and re-embed every index.
 - BM25 stays as the baseline, and the hybrid (BM25 + BGE-M3 with reciprocal rank fusion) is the
   main candidate.
 
-## Still open
-The vector store (open decision Q18). With about 500 to 1,000 tools, an in-memory index saved
-to disk is likely enough, but this is not decided.
+## Index
+The vector store (open decision Q18) has a provisional answer in ADR 0005.

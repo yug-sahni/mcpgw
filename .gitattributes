@@ -1,4 +1,9 @@
 * text=auto eol=lf
 *.jsonl text eol=lf linguist-generated=false
 *.sqlite binary
-*.npy binary
+
+# Git LFS for large data and results (open decision Q15). Small fixtures under tests/ stay in Git.
+*.npy filter=lfs diff=lfs merge=lfs -text
+*.parquet filter=lfs diff=lfs merge=lfs -text
+data/corpora/** filter=lfs diff=lfs merge=lfs -text
+data/results/** filter=lfs diff=lfs merge=lfs -text

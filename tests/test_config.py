@@ -14,7 +14,18 @@ def _stdio(alias: str = "fs", **kw: object) -> dict[str, object]:
 
 def test_example_config_is_valid() -> None:
     cfg = load_config(ROOT / "mcpgw.example.yaml", env={})
-    assert [u.alias for u in cfg.upstreams] == ["fs", "github"]
+    assert [u.alias for u in cfg.upstreams] == [
+        "fs",
+        "git",
+        "memory",
+        "time",
+        "thinking",
+        "fetch",
+        "sqlite",
+        "postgres",
+        "github",
+        "gitlab",
+    ]
     assert cfg.ingest.max_pages == 100
     assert cfg.db_path.is_absolute() and cfg.db_path.parent == ROOT / "data"
 
@@ -142,3 +153,4 @@ def test_embedding_defaults_to_bge_m3(tmp_path: Path) -> None:
     cfg = parse_config({"config_version": 1}, base_dir=tmp_path, env={})
     assert cfg.retrieval.embedding is not None
     assert cfg.retrieval.embedding.model == "BAAI/bge-m3"
+    assert len(cfg.retrieval.embedding.revision) == 40  # a pinned commit, not a branch

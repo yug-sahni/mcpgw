@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import anyio
 import typer
@@ -112,3 +113,107 @@ def snapshot_list(config: ConfigOpt = None) -> None:
         typer.echo(
             f"{s.snapshot_id:>4}  {s.label:<24} {s.created_at}  {s.tool_count:>5} tools  {partial}"
         )
+
+
+index_app = typer.Typer(help="Build retrieval indexes.", no_args_is_help=True)
+app.add_typer(index_app, name="index")
+
+SnapshotOpt = Annotated[
+    str,
+    typer.Option(
+        "--snapshot",
+        "-s",
+        help="Snapshot label (data/snapshots/<label>.jsonl) or a path to a snapshot JSONL file.",
+    ),
+]
+RetrieverOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--retriever",
+        "-r",
+        help="random | bm25 | dense | hybrid (default: retrieval.retriever).",
+    ),
+]
+
+
+def _load_for_retrieval(config: Path | None, snapshot: str) -> tuple[Any, list[Any]]:
+    """Config (defaults if no file exists and none was named) and the snapshot's tools."""
+    from mcpgw.config import load_config, parse_config
+    from mcpgw.contracts.errors import ConfigError
+    from mcpgw.contracts.records import read_snapshot
+
+    if config is None and not Path("mcpgw.yaml").is_file() and "MCPGW_CONFIG" not in os.environ:
+        cfg = parse_config({"config_version": 1}, base_dir=Path.cwd())
+    else:
+        cfg = load_config(config)
+    path = Path(snapshot)
+    if not path.is_file():
+        path = cfg.data_dir / "snapshots" / f"{snapshot}.jsonl"
+    if not path.is_file():
+        raise ConfigError(f"snapshot not found: {snapshot!r} (looked for {path})")
+    return cfg, read_snapshot(path)
+
+
+@app.command()
+def search(
+    query: Annotated[str, typer.Argument(help="Natural-language request.")],
+    snapshot: SnapshotOpt,
+    k: Annotated[int | None, typer.Option("--k", "-k", help="Tools to return.")] = None,
+    retriever: RetrieverOpt = None,
+    servers: Annotated[
+        list[str] | None, typer.Option("--server", help="Only these aliases (repeatable).")
+    ] = None,
+    config: ConfigOpt = None,
+) -> None:
+    """Rank the tools in a snapshot for a query."""
+    from mcpgw.contracts.retrieval import RetrievalFilter
+    from mcpgw.retrieval import build_retriever
+
+    try:
+        cfg, records = _load_for_retrieval(config, snapshot)
+        top = k or cfg.retrieval.search.default_k
+        if top > cfg.retrieval.search.max_k:
+            raise typer.BadParameter(f"k must be at most {cfg.retrieval.search.max_k}")
+        ret = build_retriever(cfg, records, kind=retriever)
+        flt = RetrievalFilter(aliases=frozenset(servers)) if servers else None
+        result = ret.retrieve(query, top, flt)
+    except GatewayError as e:
+        raise _fail(e) from e
+    except (ValueError, ImportError) as e:
+        typer.secho(f"error: {e}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(ExitCode.USAGE) from e
+    if not result.items:
+        typer.echo("no matching tools")
+    for item in result.items:
+        typer.echo(f"{item.rank:>3}  {item.score:8.4f}  {item.qualified_name}")
+    timing = ", ".join(f"{name} {ms:.1f} ms" for name, ms in result.timings_ms.items())
+    note = "  (degraded: a retriever failed)" if result.degraded else ""
+    typer.secho(
+        f"{ret.name}: {len(result.items)} of {len(records)} tools; {timing}{note}", dim=True
+    )
+
+
+@index_app.command("build")
+def index_build(snapshot: SnapshotOpt, config: ConfigOpt = None) -> None:
+    """Embed every tool in a snapshot with the configured model and cache the vectors."""
+    from mcpgw.retrieval.build import default_encoder_factory
+    from mcpgw.retrieval.dense import EmbeddingCache, embed_documents
+    from mcpgw.retrieval.text import render_tool
+
+    try:
+        cfg, records = _load_for_retrieval(config, snapshot)
+        ref = cfg.retrieval.embedding
+        if ref is None:
+            raise ValueError("retrieval.embedding is not set")
+        texts = [render_tool(r, cfg.retrieval.text_repr) for r in records]
+        encoder = default_encoder_factory(ref)
+        matrix, new = embed_documents(encoder, texts, EmbeddingCache(cfg.index_dir / "embeddings"))
+    except GatewayError as e:
+        raise _fail(e) from e
+    except (ValueError, ImportError) as e:
+        typer.secho(f"error: {e}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(ExitCode.USAGE) from e
+    typer.echo(
+        f"{encoder.model_id}: {len(records)} tools, {new} newly embedded, "
+        f"dimension {matrix.shape[1] if matrix.size else 0}"
+    )

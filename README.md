@@ -9,29 +9,21 @@ Task success is *measured*, not assumed.
 ## Decisions so far
 | Area | Choice | Record |
 |---|---|---|
-| Team and schedule | 2 developers, 8 weeks | `docs/open-decisions.md` (Q1) |
 | Embedding model | BGE-M3 | `docs/adr/0004-embedding-model.md` |
 | LLMs (free only) | Gemini 3.5 Flash-Lite agent, GLM 5.3 second agent, Qwen 3.8 27B data generator | `docs/adr/0003-llm-roles.md` |
-| Retrieval use | Agent calls `search_tools` once per step | `docs/experiments/2026-12-20-retrieval-pilot.md` |
-| Platforms | macOS, Linux, Windows | `docs/adr/0002-platforms.md` |
+| Retrievers | random, BM25, dense, hybrid (RRF) | `docs/adr/0005-retrieval-baselines.md` |
+| Platforms | macOS and Linux | `docs/adr/0002-platforms.md` |
 
-Every open question is tracked in `docs/open-decisions.md`.
+All 18 questions, with answers and owners, are in `docs/open-decisions.md`.
 
 ## Develop
-Works on macOS, Linux and Windows. Install [uv](https://docs.astral.sh/uv/) first
-(`curl -LsSf https://astral.sh/uv/install.sh | sh` on macOS and Linux).
+Works on macOS and Linux. Install [uv](https://docs.astral.sh/uv/) first
+(`curl -LsSf https://astral.sh/uv/install.sh | sh`) and [Git LFS](https://git-lfs.com) (`brew install git-lfs && git lfs install`).
 ```bash
 uv sync
 uv run pre-commit install
 cp .env.example .env   # add the free-tier API keys
-make check             # macOS/Linux shortcut for the four commands below
-```
-Without `make` (for example on Windows):
-```bash
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest -m "not slow"
+make check             # lint, type check and fast tests
 ```
 See `docs/adr/` for interface decisions.
 
@@ -49,3 +41,13 @@ partial); `--strict` refuses to write unless every server succeeds, and `--serve
 `tests/fixtures/data/sample_tools.jsonl` is a 12-tool, 4-server snapshot in contract-A format,
 for building retrieval and evaluation code before real ingestion data exists. Regenerate it with
 `uv run python -m tests.fixtures.sample_corpus`; a test fails if it goes stale.
+
+## Search tools (M3 + M4)
+```bash
+uv run mcpgw search "show recent commits" -s tests/fixtures/data/sample_tools.jsonl -r bm25
+uv sync --extra dense                      # BGE-M3 for dense and hybrid (about 2.3 GB once)
+uv run mcpgw index build -s 2026-12-20     # embed a snapshot's tools and cache the vectors
+uv run mcpgw search "grab this webpage" -s 2026-12-20 -r hybrid -k 8
+```
+`-s` takes a snapshot label or a JSONL path; `--server` limits the search to some aliases.
+`uv run pytest -m slow` runs the real BGE-M3 test.
