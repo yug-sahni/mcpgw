@@ -26,14 +26,13 @@ tool-description expansion affect retrieval accuracy, token efficiency and laten
 | Q9 | Expose tools through `tools/list_changed` | No: unnecessary and complicated. Built that way: [ADR 0006](adr/0006-gateway.md) | D1 | Gateway | **Decided** |
 | Q10 | Dataset size and split | About 200 queries: about 120 development, about 80 test. Built: 90 LiveMCPBench queries (54 dev / 36 test) plus about 110 generated, split 60/40 ([ADR 0007](adr/0007-dataset-and-evaluation.md)) | D2 | Dataset | **Decided** |
 | Q11 | Redistributing tool descriptions | Record every server's license; publish descriptions only where permitted | D2 | Release | **Decided** |
-| Q12 | Novel method | Description expansion, developed alongside a baseline, then evolved. Built: `+exp` retrievers ([ADR 0007](adr/0007-dataset-and-evaluation.md)) | Both | After baselines | **Decided** |
+| Q12 | Method tested | Description expansion, developed alongside a baseline, then evolved. A variant of ScaleMCP's synthetic questions and of document expansion, tested here rather than claimed as new. Built: `+exp` retrievers ([ADR 0007](adr/0007-dataset-and-evaluation.md)) | Both | After baselines | **Decided** |
 | Q13 | Platform support | macOS and Linux; no Windows. See [ADR 0002](adr/0002-platforms.md) | Both | CI setup | **Decided** |
-| Q14 | Existing benchmarks | Found: semantic tool discovery for LLMs (2026), MCP-Atlas (2026), MCP-Bench (2025), LiveMCPBench (2025), MCP-ToolBench++ (2025), ComplexMCP (2026). Contribution statement drafted in [docs/contribution.md](contribution.md); check the claims about each paper | D2 | Report | **Drafted** |
+| Q14 | Existing work and our contribution | The closest work (RAG-MCP, ScaleMCP, MCP-Zero, LiveMCPBench, MCP-Bench, semantic tool discovery 2026, SCOUT, the 2026 completeness and planning studies) is compared in [docs/contribution.md](contribution.md). Contribution: a reproducible, controlled study on one real MCP corpus, with efficiency and agent success measured together, free to rerun, with an open implementation. Not claimed: the gateway design, hybrid retrieval or per-step search as new | D2 | Report | **Decided** |
 | Q15 | Storage of data and results | Git LFS (`.gitattributes`) | Both | Before large files land | **Decided** |
 | Q16 | Leakage threshold | Query-to-tool lexical coverage; pilot on 30 queries, then fix the threshold before generating at scale. Pilot: median 0.25, p90 0.39, so threshold 0.40 (provisional) | D2 | Dataset | **Decided** |
 | Q17 | Token counting | Token usage reported by the provider at runtime | D2 | End-to-end evaluation | **Decided** |
 | Q18 | Vector store | Provisional: in-memory matrix with vectors cached on disk. See [ADR 0005](adr/0005-retrieval-baselines.md) | D1 | Dense index | **Provisional** |
 
 ## Next to decide
-1. **Q14:** check the related-work claims in `docs/contribution.md` against each paper.
-2. **Q18:** confirm the in-memory index once the full experiments have run.
+1. **Q18:** confirm the in-memory index once the full experiments have run.
