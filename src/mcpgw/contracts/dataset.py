@@ -24,6 +24,8 @@ class QueryRecord(BaseModel):
     gold: list[list[str]]
     split: Split | None = None
     tags: list[str] = []
+    # Optional sub-goals, one per step, for per-step search (ADR 0007). Empty means one step.
+    steps: list[str] = []
 
     @field_validator("query")
     @classmethod

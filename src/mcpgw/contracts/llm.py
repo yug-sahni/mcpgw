@@ -10,16 +10,18 @@ from pydantic import BaseModel, Field
 from mcpgw.contracts.selector import ToolDefinition
 
 
-class Message(BaseModel):
-    role: Literal["user", "assistant", "tool"]
-    content: str
-    tool_call_id: str | None = None
-
-
 class ToolCall(BaseModel):
     id: str
     name: str
     arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant", "tool"]
+    content: str
+    tool_call_id: str | None = None
+    # Calls the assistant made in this turn, so the history can be sent back (ADR 0007).
+    tool_calls: list[ToolCall] = Field(default_factory=list)
 
 
 class Usage(BaseModel):
