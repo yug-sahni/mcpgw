@@ -34,30 +34,33 @@ upstreams:
     transport: stdio
     command: uvx
     args: ["mcp-server-fetch"]
-  # The next four are archived reference servers with no maintenance or security fixes.
-  # Q2 still has to choose a maintained replacement or pin these releases.
+  # Maintained replacements for the archived reference servers (Q2, ADR 0008), pinned to the
+  # versions checked on 2026-12-20. Docker Desktop must be running for github and docker.
   - alias: sqlite
     transport: stdio
-    command: uvx
-    args: ["mcp-server-sqlite", "--db-path", "./data/demo.sqlite"]
+    command: npx
+    args: ["-y", "@bytebase/dbhub@2.3.0", "--transport", "stdio",
+           "--dsn", "sqlite:///./data/demo.sqlite"]
   - alias: postgres
     transport: stdio
-    command: npx
-    args: ["-y", "@modelcontextprotocol/server-postgres", "postgresql://localhost/mcpgw_demo"]
+    command: uvx
+    args: ["postgres-mcp@0.3.0", "--access-mode=restricted"]
+    env: { DATABASE_URI: POSTGRES_URL } # server variable: host variable
   - alias: github
     transport: stdio
-    command: npx
-    args: ["-y", "@modelcontextprotocol/server-github"]
-    env: { GITHUB_PERSONAL_ACCESS_TOKEN: GITHUB_TOKEN } # server variable: host variable
+    command: docker
+    args: ["run", "-i", "--rm", "-e", "GITHUB_PERSONAL_ACCESS_TOKEN",
+           "ghcr.io/github/github-mcp-server"]
+    env: { GITHUB_PERSONAL_ACCESS_TOKEN: GITHUB_TOKEN }
   - alias: gitlab
     transport: stdio
     command: npx
-    args: ["-y", "@modelcontextprotocol/server-gitlab"]
+    args: ["-y", "@zereight/mcp-gitlab@3.4.1"]
     env: { GITLAB_PERSONAL_ACCESS_TOKEN: GITLAB_TOKEN }
-  # Docker: which server is still open under Q2.
-  # - alias: docker
-  #   transport: stdio
-  #   command: ...
+  - alias: docker
+    transport: stdio
+    command: uvx
+    args: ["mcp-server-docker@0.3.0"]
   # Remote servers use streamable HTTP:
   # - alias: remote-docs
   #   transport: streamable_http
@@ -113,6 +116,6 @@ llm:
   cache_dir: ./data/llm_cache
   budget_usd: 0
 
-dataset: { near_duplicate_threshold: 0.85, leakage_threshold: null, second_review_fraction: 0.2, dev_ratio: 0.6 }
+dataset: { near_duplicate_threshold: 0.85, leakage_threshold: 0.40, second_review_fraction: 0.2, dev_ratio: 0.6 }
 evaluation: { candidate_sizes: [50, 200, 1000], seeds: [1, 2, 3], bootstrap_resamples: 1000, repeats: 3, max_turns: 6, near_duplicate_fraction: 0.2 }
 logging: { level: INFO, log_queries: false }

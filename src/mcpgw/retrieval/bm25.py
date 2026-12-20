@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from mcpgw.contracts.records import ToolRecord
 from mcpgw.contracts.retrieval import RetrievalFilter, RetrievalResult
 from mcpgw.retrieval.base import allowed_mask, check_k, timed, top_k
+from mcpgw.retrieval.expansion import with_expansion
 from mcpgw.retrieval.text import TextRepr, render_tool, tokenize
 
 
@@ -24,11 +25,18 @@ class BM25Retriever:
         text_repr: TextRepr = "name_desc",
         k1: float = 1.5,
         b: float = 0.75,
+        expansions: Mapping[str, str] | None = None,
+        name: str = "bm25",
     ) -> None:
-        self.name = "bm25"
+        self.name = name
         self.records = list(records)
         self.k1, self.b = k1, b
-        self._docs = [Counter(tokenize(render_tool(r, text_repr))) for r in self.records]
+        self._docs = [
+            Counter(
+                tokenize(with_expansion(render_tool(r, text_repr), r.qualified_name, expansions))
+            )
+            for r in self.records
+        ]
         self._lengths = [sum(d.values()) for d in self._docs]
         n = len(self._docs)
         self._avg_len = (sum(self._lengths) / n) if n else 0.0

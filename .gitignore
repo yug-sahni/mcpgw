@@ -17,3 +17,6 @@ indexes/
 reports/
 data/llm_cache/
 .DS_Store
+data/external/
+# Rebuilt by `mcpgw dataset livemcpbench`; not redistributed (Q11)
+data/corpora/livemcpbench-*

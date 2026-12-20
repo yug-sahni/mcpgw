@@ -10,7 +10,7 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -20,6 +20,7 @@ from numpy.typing import NDArray
 from mcpgw.contracts.records import ToolRecord
 from mcpgw.contracts.retrieval import RetrievalFilter, RetrievalResult
 from mcpgw.retrieval.base import allowed_mask, check_k, timed, top_k
+from mcpgw.retrieval.expansion import with_expansion
 from mcpgw.retrieval.text import TextRepr, render_tool
 
 Matrix = NDArray[np.float32]
@@ -180,11 +181,15 @@ class DenseRetriever:
         text_repr: TextRepr = "name_desc",
         cache: EmbeddingCache | None = None,
         name: str = "dense",
+        expansions: Mapping[str, str] | None = None,
     ) -> None:
         self.name = name
         self.records = list(records)
         self.encoder = encoder
-        texts = [render_tool(r, text_repr) for r in self.records]
+        texts = [
+            with_expansion(render_tool(r, text_repr), r.qualified_name, expansions)
+            for r in self.records
+        ]
         self.matrix, self.newly_embedded = embed_documents(encoder, texts, cache)
 
     def score(self, query: str) -> NDArray[np.float32]:

@@ -25,6 +25,7 @@ def test_example_config_is_valid() -> None:
         "postgres",
         "github",
         "gitlab",
+        "docker",
     ]
     assert cfg.ingest.max_pages == 100
     assert cfg.db_path.is_absolute() and cfg.db_path.parent == ROOT / "data"
