@@ -13,6 +13,7 @@ Task success is *measured*, not assumed.
 | LLMs (free only) | Gemini 3.5 Flash-Lite agent, GLM 5.3 second agent, Qwen 3.8 27B data generator | `docs/adr/0003-llm-roles.md` |
 | Retrievers | random, BM25, dense, hybrid (RRF) | `docs/adr/0005-retrieval-baselines.md` |
 | Gateway | Two tools: `search_tools` (full schemas, once per step) and `call_tool` | `docs/adr/0006-gateway.md` |
+| Evaluation | LiveMCPBench corpus, generated queries and distractors, retrieval and end-to-end runs | `docs/adr/0007-dataset-and-evaluation.md` |
 | Platforms | macOS and Linux | `docs/adr/0002-platforms.md` |
 
 All 18 questions, with answers and owners, are in `docs/open-decisions.md`.
@@ -62,3 +63,16 @@ An agent connects to `mcpgw serve` like any stdio MCP server and sees two tools:
 `search_tools` (query, optional `k` and `servers`) returns the best-matching tools with their full
 input schemas, and `call_tool` (`name`, `arguments`) forwards the call to the right upstream.
 Errors come back as `{"error": {"code": ..., "message": ...}}`; see `docs/adr/0006-gateway.md`.
+
+## Experiments (M6 + M7)
+```bash
+scripts/run_experiments.sh    # every step in order; safe to rerun, resumes after daily limits
+```
+Or one step at a time:
+```bash
+uv run mcpgw dataset livemcpbench                                 # corpus and 90 gold queries
+uv run mcpgw eval retrieval --retrievers random,bm25,hybrid      # reports/retrieval.md and .csv
+uv run mcpgw dataset expand && uv run mcpgw dataset generate      # generator model (Groq)
+uv run mcpgw eval agent --setups all-tools,gateway-hybrid --split test   # agent (Gemini)
+```
+Results so far are in `docs/results/`.

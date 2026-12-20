@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -243,3 +244,280 @@ def serve(
     # stdout carries the MCP protocol, so status goes to stderr.
     typer.secho(f"mcpgw: serving {len(records)} tools with {ret.name}", err=True, dim=True)
     server.run("stdio")
+
+
+dataset_app = typer.Typer(help="Build the evaluation corpus and queries.", no_args_is_help=True)
+eval_app = typer.Typer(help="Run experiments.", no_args_is_help=True)
+app.add_typer(dataset_app, name="dataset")
+app.add_typer(eval_app, name="eval")
+
+CORPUS_DIR = Path("data/corpora")
+DEFAULT_TOOLS = CORPUS_DIR / "livemcpbench-tools.jsonl"
+DEFAULT_QUERIES = CORPUS_DIR / "livemcpbench-queries.jsonl"
+ToolsOpt = Annotated[list[Path], typer.Option("--tools", help="Tool snapshot(s); repeatable.")]
+QueriesOpt = Annotated[list[Path], typer.Option("--queries", help="Query file(s); repeatable.")]
+
+
+def _csv_ints(text: str) -> list[int]:
+    return [int(x) for x in text.split(",") if x.strip()]
+
+
+def _load_eval_inputs(
+    tools: Sequence[Path], queries: Sequence[Path], split: str
+) -> tuple[list[Any], list[Any]]:
+    from mcpgw.contracts.dataset import read_dataset
+    from mcpgw.contracts.records import read_snapshot
+
+    records = [r for p in tools for r in read_snapshot(p)]
+    qs = [q for p in queries for q in read_dataset(p)]
+    if split != "all":
+        qs = [q for q in qs if q.split == split]
+    if not qs:
+        raise ValueError(f"no queries in split {split!r}")
+    return records, qs
+
+
+@dataset_app.command("livemcpbench")
+def dataset_livemcpbench(
+    source: Annotated[
+        Path | None,
+        typer.Option(help="Existing checkout; fetched at the pinned commit if omitted."),
+    ] = None,
+    out: Annotated[Path, typer.Option(help="Output folder.")] = CORPUS_DIR,
+) -> None:
+    """Build the offline corpus and gold queries from LiveMCPBench (ADR 0007)."""
+    from mcpgw.dataset.livemcpbench import build_livemcpbench, fetch_livemcpbench
+
+    src = source or fetch_livemcpbench(Path("data/external/LiveMCPBench"))
+    report = build_livemcpbench(src, out)
+    typer.echo(
+        f"{report.tools} tools on {report.servers} servers, {report.queries} queries "
+        f"(dev {report.manifest['splits']['dev']}, test {report.manifest['splits']['test']}); "
+        f"dropped {len(report.dropped)} tasks naming tools not in the corpus"
+    )
+
+
+@dataset_app.command("leakage")
+def dataset_leakage(
+    tools: ToolsOpt = [DEFAULT_TOOLS],  # noqa: B006 - typer needs a literal default
+    queries: QueriesOpt = [DEFAULT_QUERIES],  # noqa: B006
+    sample: Annotated[int, typer.Option(help="Queries to look at (Q16 pilot: 30).")] = 30,
+) -> None:
+    """Query-to-tool lexical coverage, to choose dataset.leakage_threshold (Q16)."""
+    from mcpgw.dataset.leakage import lexical_coverage
+    from mcpgw.evaluation.stats import percentile
+
+    records, qs = _load_eval_inputs(tools, queries, "all")
+    by_name = {r.qualified_name: r for r in records}
+    values = sorted((lexical_coverage(q, by_name), q.id, q.query) for q in qs[:sample])
+    for cov, qid, text in values:
+        typer.echo(f"{cov:5.2f}  {qid:<20} {text[:70]}")
+    covs = [v[0] for v in values]
+    typer.echo(
+        f"n={len(covs)} median={percentile(covs, 50):.2f} p75={percentile(covs, 75):.2f} "
+        f"p90={percentile(covs, 90):.2f}"
+    )
+
+
+@dataset_app.command("generate")
+def dataset_generate(
+    tools: ToolsOpt = [DEFAULT_TOOLS],  # noqa: B006
+    single: Annotated[int, typer.Option(help="Tools to write 3 queries each for.")] = 30,
+    multi: Annotated[int, typer.Option(help="Multi-tool requests.")] = 20,
+    distractors: Annotated[int, typer.Option(help="Synthetic look-alike tools (Q6).")] = 100,
+    out: Annotated[Path, typer.Option(help="Output folder.")] = CORPUS_DIR,
+    config: ConfigOpt = None,
+) -> None:
+    """Write extra queries and distractor tools with the generator model (Groq, ADR 0003)."""
+    from mcpgw.config import load_config, parse_config
+    from mcpgw.contracts.dataset import write_dataset
+    from mcpgw.contracts.records import read_snapshot, write_snapshot
+    from mcpgw.dataset.generate import generate_distractors, generate_queries
+    from mcpgw.dataset.split import assign_splits
+    from mcpgw.llm import client_for_role
+
+    cfg = (
+        load_config(config)
+        if config or Path("mcpgw.yaml").is_file()
+        else parse_config({"config_version": 1}, base_dir=Path.cwd())
+    )
+    records = [r for p in tools for r in read_snapshot(p)]
+    llm = client_for_role(cfg.llm, "generator")
+    report = generate_queries(
+        llm.generate,
+        records,
+        single_tools=single,
+        multi_groups=multi,
+        leakage_threshold=cfg.dataset.leakage_threshold,
+    )
+    qs = assign_splits(report.queries, dev_ratio=cfg.dataset.dev_ratio)
+    out.mkdir(parents=True, exist_ok=True)
+    write_dataset(qs, out / "generated-queries.jsonl")
+    typer.echo(
+        f"{len(qs)} queries ({report.rejected_leaky} rejected as leaky, "
+        f"{report.unparsed_batches} unparsed batches)"
+    )
+    if distractors:
+        synth = generate_distractors(llm.generate, records, count=distractors)
+        write_snapshot(synth, out / "distractor-tools.jsonl")
+        typer.echo(f"{len(synth)} distractor tools")
+    typer.echo(f"generator requests: {llm.requests}, cached: {llm.cache_hits}")
+
+
+@eval_app.command("retrieval")
+def eval_retrieval(
+    tools: ToolsOpt = [DEFAULT_TOOLS],  # noqa: B006
+    queries: QueriesOpt = [DEFAULT_QUERIES],  # noqa: B006
+    retrievers: Annotated[str, typer.Option(help="Comma-separated.")] = "random,bm25",
+    k: Annotated[str, typer.Option(help="Comma-separated k values.")] = "5,8,10,20",
+    sizes: Annotated[str, typer.Option(help="Candidate-set sizes; 'all' for every tool.")] = (
+        "50,100,200,400,all"
+    ),
+    modes: Annotated[str, typer.Option(help="whole and/or step.")] = "whole,step",
+    seeds: Annotated[str, typer.Option(help="Comma-separated seeds.")] = "1,2,3",
+    split: Annotated[str, typer.Option(help="dev, test or all.")] = "all",
+    name: Annotated[str, typer.Option(help="Report name.")] = "retrieval",
+    out: Annotated[Path, typer.Option(help="Output folder.")] = Path("reports"),
+    config: ConfigOpt = None,
+) -> None:
+    """Recall, all-found, MRR, tokens and latency per retriever, k, size and query mode."""
+    from mcpgw.config import load_config, parse_config
+    from mcpgw.evaluation import run_retrieval
+    from mcpgw.evaluation.report import markdown_report
+    from mcpgw.retrieval import build_retriever
+
+    try:
+        cfg = (
+            load_config(config)
+            if config or Path("mcpgw.yaml").is_file()
+            else parse_config({"config_version": 1}, base_dir=Path.cwd())
+        )
+        records, qs = _load_eval_inputs(tools, queries, split)
+        kinds = [r.strip() for r in retrievers.split(",") if r.strip()]
+        factories = {kind: partial(build_retriever, cfg, records, kind=kind) for kind in kinds}
+        size_list = [None if s.strip() == "all" else int(s) for s in sizes.split(",")]
+        run = run_retrieval(
+            records,
+            qs,
+            factories,
+            ks=_csv_ints(k),
+            sizes=size_list,
+            modes=[m.strip() for m in modes.split(",")],  # type: ignore[misc]
+            seeds=_csv_ints(seeds),
+            resamples=cfg.evaluation.bootstrap_resamples,
+        )
+    except GatewayError as e:
+        raise _fail(e) from e
+    except (ValueError, ImportError) as e:
+        typer.secho(f"error: {e}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(ExitCode.USAGE) from e
+    out.mkdir(parents=True, exist_ok=True)
+    run.write_csv(out / f"{name}.csv")
+    notes = [f"Split: {split}. Tool files: {', '.join(p.name for p in tools)}."]
+    (out / f"{name}.md").write_text(markdown_report(run.rows, name, notes), encoding="utf-8")
+    typer.echo(f"wrote {out / name}.csv and {out / name}.md ({len(run.rows)} rows)")
+
+
+@eval_app.command("agent")
+def eval_agent(
+    tools: ToolsOpt = [DEFAULT_TOOLS],  # noqa: B006
+    queries: QueriesOpt = [DEFAULT_QUERIES],  # noqa: B006
+    setups: Annotated[
+        str, typer.Option(help="all-tools and/or gateway-<retriever>, comma-separated.")
+    ] = "all-tools,gateway-bm25",
+    role: Annotated[str, typer.Option(help="agent or agent_check (ADR 0003).")] = "agent",
+    split: Annotated[str, typer.Option(help="dev, test or all.")] = "test",
+    limit: Annotated[int, typer.Option(help="At most this many tasks (0 = all).")] = 0,
+    k: Annotated[int | None, typer.Option(help="Tools per search (default from config).")] = None,
+    max_tools: Annotated[int, typer.Option(help="All-tools cap (ADR 0003 rule 5).")] = 800,
+    name: Annotated[str, typer.Option(help="Result name.")] = "agent",
+    out: Annotated[Path, typer.Option(help="Output folder.")] = Path("reports"),
+    config: ConfigOpt = None,
+) -> None:
+    """End-to-end tasks with a free LLM agent; resumable (finished tasks are skipped)."""
+    import json as _json
+
+    from mcpgw.config import load_config, parse_config
+    from mcpgw.evaluation.agent import TaskResult, run_task, summarise
+    from mcpgw.gateway.selector import RetrieverSelector
+    from mcpgw.llm import DailyLimitReached, client_for_role
+    from mcpgw.retrieval import build_retriever
+
+    cfg = (
+        load_config(config)
+        if config or Path("mcpgw.yaml").is_file()
+        else parse_config({"config_version": 1}, base_dir=Path.cwd())
+    )
+    records, qs = _load_eval_inputs(tools, queries, split)
+    if limit:
+        qs = qs[:limit]
+    if len(records) > max_tools:
+        typer.secho(f"note: all-tools setup capped at {max_tools} tools", err=True)
+    llm = client_for_role(cfg.llm, role)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"{name}.jsonl"
+    done: list[TaskResult] = []
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                done.append(TaskResult(**_json.loads(line)))
+    finished = {(r.setup, r.id) for r in done}
+    try:
+        with path.open("a", encoding="utf-8") as fh:
+            for setup in [s.strip() for s in setups.split(",") if s.strip()]:
+                selector = None
+                if setup.startswith("gateway-"):
+                    ret = build_retriever(cfg, records, kind=setup.removeprefix("gateway-"))
+                    selector = RetrieverSelector(records, ret)
+                elif setup != "all-tools":
+                    raise ValueError(f"unknown setup {setup!r}")
+                for q in qs:
+                    if (setup, q.id) in finished:
+                        continue
+                    names = sorted(r.qualified_name for r in records)
+                    cand = frozenset(names[:max_tools]) | {n for g in q.gold for n in g}
+                    result = run_task(
+                        llm,
+                        q,
+                        records,
+                        setup=setup,
+                        selector=selector,
+                        candidates=cand,
+                        k=k or cfg.retrieval.search.default_k,
+                        max_turns=max(cfg.evaluation.max_turns, len(q.gold) + 3),
+                    )
+                    fh.write(result.to_json() + "\n")
+                    fh.flush()
+                    done.append(result)
+                    typer.echo(f"{setup:<16} {q.id:<44} success={result.success} {result.stopped}")
+    except DailyLimitReached as e:
+        typer.secho(f"stopped: {e}. Rerun tomorrow to continue.", fg=typer.colors.YELLOW)
+    (out / f"{name}.md").write_text(summarise(done), encoding="utf-8")
+    typer.echo(f"requests: {llm.requests}, cached: {llm.cache_hits}; summary in {out / name}.md")
+
+
+@dataset_app.command("expand")
+def dataset_expand(
+    tools: ToolsOpt = [DEFAULT_TOOLS],  # noqa: B006
+    out: Annotated[Path, typer.Option(help="Expansion file.")] = CORPUS_DIR / "expansions.jsonl",
+    config: ConfigOpt = None,
+) -> None:
+    """Write description expansions for every tool with the generator model (Q12)."""
+    from mcpgw.config import load_config, parse_config
+    from mcpgw.contracts.records import read_snapshot
+    from mcpgw.llm import DailyLimitReached, client_for_role
+    from mcpgw.retrieval.expansion import generate_expansions
+
+    cfg = (
+        load_config(config)
+        if config or Path("mcpgw.yaml").is_file()
+        else parse_config({"config_version": 1}, base_dir=Path.cwd())
+    )
+    records = [r for p in tools for r in read_snapshot(p)]
+    llm = client_for_role(cfg.llm, "generator")
+    try:
+        done = generate_expansions(llm.generate, records, out)
+    except DailyLimitReached as e:
+        typer.secho(f"stopped: {e}. Rerun tomorrow to continue.", fg=typer.colors.YELLOW)
+        return
+    typer.echo(f"{len(done)} of {len(records)} tools expanded; requests {llm.requests}")

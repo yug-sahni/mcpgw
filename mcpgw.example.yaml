@@ -113,6 +113,6 @@ llm:
   cache_dir: ./data/llm_cache
   budget_usd: 0
 
-dataset: { near_duplicate_threshold: 0.85, leakage_threshold: null, second_review_fraction: 0.2, dev_ratio: 0.6 }
+dataset: { near_duplicate_threshold: 0.85, leakage_threshold: 0.40, second_review_fraction: 0.2, dev_ratio: 0.6 }
 evaluation: { candidate_sizes: [50, 200, 1000], seeds: [1, 2, 3], bootstrap_resamples: 1000, repeats: 3, max_turns: 6, near_duplicate_fraction: 0.2 }
 logging: { level: INFO, log_queries: false }
