@@ -56,7 +56,7 @@ class RetrievalRun:
     def write_csv(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(Row.__dataclass_fields__))
+            w = csv.DictWriter(fh, fieldnames=list(Row.__dataclass_fields__), lineterminator="\n")
             w.writeheader()
             for r in self.rows:
                 w.writerow(
