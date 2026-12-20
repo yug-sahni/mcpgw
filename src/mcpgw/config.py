@@ -107,7 +107,7 @@ class SearchConfig(_Strict):
 
 
 class RetrievalConfig(_Strict):
-    retriever: Literal["random", "bm25", "dense", "hybrid", "hybrid_rerank"] = "hybrid_rerank"
+    retriever: Literal["random", "bm25", "dense", "hybrid", "hybrid_rerank"] = "hybrid"
     text_repr: Literal["name", "name_desc", "name_desc_params"] = "name_desc"
     with_expansion: bool = False
     # BGE-M3 (ADR 0004). Replace "main" with a commit hash before any reported run.

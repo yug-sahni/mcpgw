@@ -18,6 +18,5 @@ Dense retrieval uses BGE-M3 (`BAAI/bge-m3`). It is the default in `mcpgw.config`
 - BM25 stays as the baseline, and the hybrid (BM25 + BGE-M3 with reciprocal rank fusion) is the
   main candidate.
 
-## Still open
-The vector store (open decision Q18). With about 500 to 1,000 tools, an in-memory index saved
-to disk is likely enough, but this is not decided.
+## Index
+The vector store (open decision Q18) has a provisional answer in ADR 0005.
