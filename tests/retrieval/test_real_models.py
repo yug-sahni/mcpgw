@@ -1,4 +1,4 @@
-"""Runs the real embedding model. Slow: downloads about 2 GB the first time.
+"""Runs the real embedding model. Slow: downloads about 2.3 GB the first time.
 
 Run with: uv sync --extra dense && uv run pytest -m slow tests/retrieval/test_real_models.py
 """
@@ -14,10 +14,11 @@ pytestmark = pytest.mark.slow
 
 def test_bge_m3_ranks_paraphrases(tmp_path: Path, records: list[ToolRecord]) -> None:
     pytest.importorskip("sentence_transformers")
+    from mcpgw.config import BGE_M3_REVISION
     from mcpgw.retrieval import DenseRetriever, EmbeddingCache
     from mcpgw.retrieval.dense import SentenceTransformerEncoder
 
-    encoder = SentenceTransformerEncoder("BAAI/bge-m3")
+    encoder = SentenceTransformerEncoder("BAAI/bge-m3", BGE_M3_REVISION)
     dense = DenseRetriever(records, encoder, cache=EmbeddingCache(tmp_path))
     assert dense.matrix.shape == (len(records), 1024)
     top = dense.retrieve("grab this webpage as markdown", 3).items

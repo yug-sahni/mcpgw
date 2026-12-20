@@ -153,3 +153,4 @@ def test_embedding_defaults_to_bge_m3(tmp_path: Path) -> None:
     cfg = parse_config({"config_version": 1}, base_dir=tmp_path, env={})
     assert cfg.retrieval.embedding is not None
     assert cfg.retrieval.embedding.model == "BAAI/bge-m3"
+    assert len(cfg.retrieval.embedding.revision) == 40  # a pinned commit, not a branch

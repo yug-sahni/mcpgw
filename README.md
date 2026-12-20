@@ -45,7 +45,7 @@ for building retrieval and evaluation code before real ingestion data exists. Re
 ## Search tools (M3 + M4)
 ```bash
 uv run mcpgw search "show recent commits" -s tests/fixtures/data/sample_tools.jsonl -r bm25
-uv sync --extra dense                      # BGE-M3 for dense and hybrid (about 2 GB once)
+uv sync --extra dense                      # BGE-M3 for dense and hybrid (about 2.3 GB once)
 uv run mcpgw index build -s 2026-12-20     # embed a snapshot's tools and cache the vectors
 uv run mcpgw search "grab this webpage" -s 2026-12-20 -r hybrid -k 8
 ```

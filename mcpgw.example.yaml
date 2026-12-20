@@ -70,8 +70,8 @@ retrieval:
   retriever: hybrid # random | bm25 | dense | hybrid | hybrid_rerank (reranker not built yet)
   text_repr: name_desc # name | name_desc | name_desc_params
   with_expansion: false
-  # BGE-M3 (docs/adr/0004-embedding-model.md). Pin a commit hash before any reported run.
-  embedding: { model: BAAI/bge-m3, revision: main }
+  # BGE-M3 pinned to one Hugging Face commit (docs/adr/0004-embedding-model.md).
+  embedding: { model: BAAI/bge-m3, revision: 5617a9f61b028005a4858fdac845db406aefb181 }
   # reranker: { model: PINNED_RERANKER, revision: PINNED_REVISION, candidates: 30 }
   rrf: { constant: 60, weights: [1.0, 1.0] }
   depth: 100

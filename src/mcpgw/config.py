@@ -24,6 +24,7 @@ from mcpgw.contracts.records import ALIAS_RE
 CONFIG_VERSION: Literal[1] = 1
 DEFAULT_CONFIG_PATH = Path("mcpgw.yaml")
 ENV_PREFIX = "MCPGW_"
+BGE_M3_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
 
 
 class _Strict(BaseModel):
@@ -110,9 +111,9 @@ class RetrievalConfig(_Strict):
     retriever: Literal["random", "bm25", "dense", "hybrid", "hybrid_rerank"] = "hybrid"
     text_repr: Literal["name", "name_desc", "name_desc_params"] = "name_desc"
     with_expansion: bool = False
-    # BGE-M3 (ADR 0004). Replace "main" with a commit hash before any reported run.
+    # BGE-M3 (ADR 0004), pinned to one Hugging Face commit so every run uses the same weights.
     embedding: ModelRef | None = Field(
-        default_factory=lambda: ModelRef(model="BAAI/bge-m3", revision="main")
+        default_factory=lambda: ModelRef(model="BAAI/bge-m3", revision=BGE_M3_REVISION)
     )
     reranker: RerankerConfig | None = None
     rrf: RRFConfig = Field(default_factory=RRFConfig)
