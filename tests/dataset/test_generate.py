@@ -117,4 +117,6 @@ def test_lexical_coverage() -> None:
 def test_generate_distractors() -> None:
     synth = generate_distractors(fake_generator, records(), count=4, batch=3)
     assert len(synth) == 4
-    assert all(r.alias.startswith("synth-") and r.flags == ["synthetic"] for r in synth)
+    assert all(r.alias.startswith("synth-") and r.flags[0] == "synthetic" for r in synth)
+    real = {r.qualified_name for r in records()}
+    assert all(r.flags[1].removeprefix("decoy-of:") in real for r in synth)

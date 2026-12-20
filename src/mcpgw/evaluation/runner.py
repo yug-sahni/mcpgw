@@ -2,22 +2,25 @@
 
 One retrieval per query (or per step) at the largest k; smaller k values are prefixes of that
 ranking, which holds for every retriever here because ties are broken deterministically.
+Per-query scores are kept with each query's attributes, so results can be broken down by
+vagueness, number of needed tools and source (see ``report``).
 """
 
 from __future__ import annotations
 
 import csv
+import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from mcpgw.contracts.dataset import QueryRecord
 from mcpgw.contracts.records import ToolRecord
 from mcpgw.contracts.retrieval import RetrievalFilter, Retriever
 from mcpgw.evaluation.candidates import candidate_set
-from mcpgw.evaluation.metrics import QueryScore, score_query, tool_tokens
+from mcpgw.evaluation.metrics import QueryScore, decoy_map, score_query, tool_tokens
 from mcpgw.evaluation.stats import bootstrap_ci, mean, percentile
 
 Mode = Literal["whole", "step"]
@@ -44,24 +47,46 @@ class Row:
     tokens: float  # mean estimated tokens of the returned definitions
     all_tools_tokens: float  # mean estimated tokens if every candidate tool were sent
     token_reduction: float  # 1 - tokens / all_tools_tokens
+    decoy_confusion: float  # NaN when no gold tool has a decoy in the corpus
     latency_ms_mean: float
     latency_ms_p95: float
+
+
+def query_attributes(q: QueryRecord) -> dict[str, str]:
+    """The factors the research statement asks about, for grouping per-query results."""
+    source = next((t.split(":", 1)[1] for t in q.tags if t.startswith("source:")), "unknown")
+    n = len(q.gold)
+    return {
+        "vagueness": q.vagueness,
+        "tools_needed": "1" if n == 1 else "2-3" if n <= 3 else "4+",
+        "source": source,
+        "split": q.split or "",
+    }
 
 
 @dataclass
 class RetrievalRun:
     rows: list[Row] = field(default_factory=list)
-    per_query: list[dict[str, object]] = field(default_factory=list)
+    per_query: list[dict[str, Any]] = field(default_factory=list)
 
     def write_csv(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(Row.__dataclass_fields__), lineterminator="\n")
-            w.writeheader()
-            for r in self.rows:
-                w.writerow(
-                    {k: round(v, 4) if isinstance(v, float) else v for k, v in asdict(r).items()}
-                )
+        _write(path, [_rounded(asdict(r)) for r in self.rows], list(Row.__dataclass_fields__))
+
+    def write_per_query_csv(self, path: Path) -> None:
+        if self.per_query:
+            _write(path, [_rounded(r) for r in self.per_query], list(self.per_query[0]))
+
+
+def _rounded(row: dict[str, Any]) -> dict[str, Any]:
+    return {k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()}
+
+
+def _write(path: Path, rows: list[dict[str, Any]], fields: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
 
 
 def run_retrieval(
@@ -78,8 +103,10 @@ def run_retrieval(
     """``retrievers`` maps a name to a factory, so each model is built once per run."""
     token_of = {r.qualified_name: tool_tokens(r) for r in records}
     names = sorted(token_of)
+    decoys = decoy_map(records)
     max_k = max(ks)
     run = RetrievalRun()
+    attrs = {q.id: query_attributes(q) for q in queries}
     for name, factory in retrievers.items():
         retriever = factory()
         for mode in modes:
@@ -89,7 +116,7 @@ def run_retrieval(
                     latencies: list[float] = []
                     all_tokens: list[int] = []
                     for q in queries:
-                        cand = candidate_set(q, names, size, seed)
+                        cand = candidate_set(q, names, size, seed, decoys)
                         flt = None if len(cand) == len(names) else RetrievalFilter(tool_ids=cand)
                         texts = q.steps if mode == "step" and q.steps else [q.query]
                         rankings: list[list[str]] = []
@@ -101,7 +128,7 @@ def run_retrieval(
                         all_tokens.append(sum(token_of[c] for c in cand))
                         for k in ks:
                             ranked = [qn for r in rankings for qn in r[:k]]
-                            per_k[k].append((q, score_query(q.gold, ranked, token_of)))
+                            per_k[k].append((q, score_query(q.gold, ranked, token_of, decoys)))
                     n_tools = len(names) if size is None else min(size, len(names))
                     mean_all = mean([float(t) for t in all_tokens])
                     for k in ks:
@@ -109,6 +136,7 @@ def run_retrieval(
                         rec = [s.recall for s in scores]
                         allf = [float(s.all_found) for s in scores]
                         toks = mean([float(s.tokens) for s in scores])
+                        conf = [s.decoy_confusion for s in scores if s.decoy_confusion is not None]
                         r_lo, r_hi = bootstrap_ci(rec, resamples, seed)
                         a_lo, a_hi = bootstrap_ci(allf, resamples, seed)
                         run.rows.append(
@@ -130,6 +158,7 @@ def run_retrieval(
                                 tokens=toks,
                                 all_tools_tokens=mean_all,
                                 token_reduction=1 - toks / mean_all if mean_all else 0.0,
+                                decoy_confusion=mean(conf) if conf else math.nan,
                                 latency_ms_mean=mean(latencies),
                                 latency_ms_p95=percentile(latencies, 95),
                             )
@@ -143,6 +172,7 @@ def run_retrieval(
                                     "size": n_tools,
                                     "seed": seed,
                                     "id": q.id,
+                                    **attrs[q.id],
                                     **asdict(s),
                                 }
                             )

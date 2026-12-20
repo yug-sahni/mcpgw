@@ -30,3 +30,29 @@ def percentile(values: Sequence[float], p: float) -> float:
     ordered = sorted(values)
     idx = min(len(ordered) - 1, max(0, round(p / 100 * (len(ordered) - 1))))
     return ordered[idx]
+
+
+def paired_test(
+    a: Sequence[float], b: Sequence[float], resamples: int = 10000, seed: int = 0
+) -> tuple[float, float, float, float]:
+    """Compare two methods on the same queries.
+
+    Returns the mean difference ``a - b``, its 95% bootstrap interval and a two-sided p-value
+    from a sign-flip permutation test (under no difference, each query's difference is equally
+    likely to be positive or negative)."""
+    if len(a) != len(b) or not a:
+        raise ValueError("paired samples must be non-empty and the same length")
+    diffs = [x - y for x, y in zip(a, b, strict=True)]
+    n = len(diffs)
+    observed = sum(diffs) / n
+    lo, hi = bootstrap_ci(diffs, resamples=min(resamples, 2000), seed=seed)
+    rng = random.Random(seed)
+    nonzero = [d for d in diffs if d]
+    if not nonzero:
+        return observed, lo, hi, 1.0
+    extreme = 0
+    for _ in range(resamples):
+        total = sum(d if rng.random() < 0.5 else -d for d in nonzero)
+        if abs(total / n) >= abs(observed) - 1e-12:
+            extreme += 1
+    return observed, lo, hi, (extreme + 1) / (resamples + 1)

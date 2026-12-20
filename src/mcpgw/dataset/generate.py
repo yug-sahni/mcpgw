@@ -23,6 +23,7 @@ from mcpgw.dataset.leakage import leaks
 from mcpgw.evaluation.candidates import seeded_order
 
 Generate = Callable[[str], str]
+DECOY_PREFIX = "decoy-of:"  # flag naming the real tool a distractor imitates
 
 QUERY_PROMPT = """You write test requests for a tool-search benchmark.
 For each tool below, write three requests a user might type, as JSON.
@@ -216,7 +217,7 @@ def generate_distractors(
                     "name": name,
                     "description": str(item.get("description", "")).strip(),
                     "inputSchema": schema if isinstance(schema, dict) else {"type": "object"},
-                    "flags": ["synthetic"],
+                    "flags": ["synthetic", f"{DECOY_PREFIX}{original.qualified_name}"],
                 }
             )
             out.setdefault(rec.qualified_name, rec)
