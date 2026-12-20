@@ -12,6 +12,7 @@ Task success is *measured*, not assumed.
 | Embedding model | BGE-M3 | `docs/adr/0004-embedding-model.md` |
 | LLMs (free only) | Gemini 3.5 Flash-Lite agent, GLM 5.3 second agent, Qwen 3.8 27B data generator | `docs/adr/0003-llm-roles.md` |
 | Retrievers | random, BM25, dense, hybrid (RRF) | `docs/adr/0005-retrieval-baselines.md` |
+| Gateway | Two tools: `search_tools` (full schemas, once per step) and `call_tool` | `docs/adr/0006-gateway.md` |
 | Platforms | macOS and Linux | `docs/adr/0002-platforms.md` |
 
 All 18 questions, with answers and owners, are in `docs/open-decisions.md`.
@@ -51,3 +52,13 @@ uv run mcpgw search "grab this webpage" -s 2026-12-20 -r hybrid -k 8
 ```
 `-s` takes a snapshot label or a JSONL path; `--server` limits the search to some aliases.
 `uv run pytest -m slow` runs the real BGE-M3 test.
+
+## Run the gateway (M5)
+```bash
+uv run mcpgw ingest --label 2026-12-20        # snapshot the upstreams in mcpgw.yaml
+uv run mcpgw serve -s 2026-12-20 -r hybrid     # MCP server over stdio
+```
+An agent connects to `mcpgw serve` like any stdio MCP server and sees two tools:
+`search_tools` (query, optional `k` and `servers`) returns the best-matching tools with their full
+input schemas, and `call_tool` (`name`, `arguments`) forwards the call to the right upstream.
+Errors come back as `{"error": {"code": ..., "message": ...}}`; see `docs/adr/0006-gateway.md`.

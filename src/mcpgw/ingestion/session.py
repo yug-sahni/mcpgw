@@ -73,6 +73,12 @@ class _SdkSession:
             next_cursor=result.next_cursor or None,
         )
 
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], timeout_s: float | None = None
+    ) -> Any:
+        """Forward one tool call; returns the SDK's ``CallToolResult`` unchanged (gateway)."""
+        return await self._session.call_tool(name, arguments, read_timeout_seconds=timeout_s)
+
 
 def _child_errlog(stack: AsyncExitStack) -> TextIO:
     """Where the upstream's stderr goes. A subprocess needs a real file descriptor, which

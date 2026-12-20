@@ -217,3 +217,29 @@ def index_build(snapshot: SnapshotOpt, config: ConfigOpt = None) -> None:
         f"{encoder.model_id}: {len(records)} tools, {new} newly embedded, "
         f"dimension {matrix.shape[1] if matrix.size else 0}"
     )
+
+
+@app.command()
+def serve(
+    snapshot: SnapshotOpt,
+    retriever: RetrieverOpt = None,
+    config: ConfigOpt = None,
+) -> None:
+    """Run the gateway as an MCP server over stdio, exposing search_tools and call_tool."""
+    from mcpgw.gateway import Gateway, build_server
+    from mcpgw.retrieval import build_retriever
+
+    try:
+        cfg, records = _load_for_retrieval(config, snapshot)
+        if cfg.gateway.transport != "stdio":
+            raise ValueError("only gateway.transport: stdio is implemented so far")
+        ret = build_retriever(cfg, records, kind=retriever)
+        server = build_server(Gateway(cfg, records, ret))
+    except GatewayError as e:
+        raise _fail(e) from e
+    except (ValueError, ImportError) as e:
+        typer.secho(f"error: {e}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(ExitCode.USAGE) from e
+    # stdout carries the MCP protocol, so status goes to stderr.
+    typer.secho(f"mcpgw: serving {len(records)} tools with {ret.name}", err=True, dim=True)
+    server.run("stdio")
